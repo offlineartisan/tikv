@@ -176,7 +176,7 @@ impl<'a> VectorFloat32Ref<'a> {
     }
 
     fn index(&self, idx: usize) -> f32 {
-        if idx > self.len() {
+        if idx >= self.len() {
             panic!(
                 "Index out of bounds: index = {}, length = {}",
                 idx,
@@ -196,7 +196,7 @@ impl<'a> VectorFloat32Ref<'a> {
     unsafe fn index_unchecked(&self, idx: usize) -> f32 {
         #[cfg(debug_assertions)]
         {
-            if idx > self.len() {
+            if idx >= self.len() {
                 panic!(
                     "Index out of bounds: index = {}, length = {}",
                     idx,
@@ -439,5 +439,46 @@ mod tests {
         let mut encode_buf = Vec::new();
         encode_buf.write_vector_float32(v).unwrap();
         assert_eq!(encode_buf, vec![0x00, 0x00, 0x00, 0x00]);
+    }
+
+    #[test]
+    fn test_index_in_bounds() {
+        let v = VectorFloat32Ref::from_f32(&[1.5, -2.5]).unwrap();
+        assert_eq!(v.index(0), 1.5);
+        assert_eq!(v.index(1), -2.5);
+        unsafe {
+            assert_eq!(v.index_unchecked(0), 1.5);
+            assert_eq!(v.index_unchecked(1), -2.5);
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "Index out of bounds: index = 2, length = 2")]
+    fn test_index_oob_at_len() {
+        let backing = [1.0_f32, 2.0, 3.0];
+        let bytes: &[u8] = bytemuck::cast_slice(&backing);
+        let v = VectorFloat32Ref::new(&bytes[..2 * F32_SIZE]).unwrap();
+        let _ = v.index(v.len());
+    }
+
+    #[test]
+    #[should_panic(expected = "Index out of bounds: index = 0, length = 0")]
+    fn test_index_oob_empty() {
+        let backing = [42.0_f32];
+        let bytes: &[u8] = bytemuck::cast_slice(&backing);
+        let v = VectorFloat32Ref::new(&bytes[..0]).unwrap();
+        let _ = v.index(0);
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "Index out of bounds: index = 2, length = 2")]
+    fn test_index_unchecked_oob_at_len_debug() {
+        let backing = [1.0_f32, 2.0, 3.0];
+        let bytes: &[u8] = bytemuck::cast_slice(&backing);
+        let v = VectorFloat32Ref::new(&bytes[..2 * F32_SIZE]).unwrap();
+        unsafe {
+            let _ = v.index_unchecked(v.len());
+        }
     }
 }
